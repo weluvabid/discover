@@ -336,13 +336,15 @@ export async function handleGet(
       );
 
       throwIfAborted(signal);
-      const personalized = applyPersona(experiences, url.searchParams.get('persona') ?? undefined);
-      const rankedData = rankForContext(
+      const personalized = applyPersona(experiences, requestedPersona ?? undefined);
+      const rankedCatalogue = rankForContext(
         personalized,
         rankingConfigurationFromUrl(url),
         'recommended',
         { limit: personalized.length, genre },
       );
+      const rankedData =
+        genre === 'All' ? rankedCatalogue.slice(offset, offset + limit) : rankedCatalogue;
 
       return jsonResponse(
         {
@@ -351,7 +353,7 @@ export async function handleGet(
           total: page.total,
           limit,
           offset,
-          hasMore: offset + experiences.length < page.total,
+          hasMore: offset + rankedData.length < page.total,
         },
         200,
         { 'Cache-Control': CACHE_24_HOURS },

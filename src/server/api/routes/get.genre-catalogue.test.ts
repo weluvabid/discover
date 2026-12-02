@@ -119,4 +119,85 @@ describe('genre catalogue routes', () => {
     expect(body.rankedData.map((item) => item.position)).toEqual([1, 2]);
     expect(body.hasMore).toBe(false);
   });
+
+  it('ranks the complete All catalogue for the selected persona before slicing pages', async () => {
+    const candidates = [
+      {
+        universeId: '401',
+        nativePosition: 1,
+        sourceSortId: 'trending',
+        raw: {
+          name: 'Co-op Survival',
+          description: 'Work together with friends, gather resources and craft shelter.',
+        },
+      },
+      {
+        universeId: '402',
+        nativePosition: 2,
+        sourceSortId: 'trending',
+        raw: {
+          name: 'Escape the Haunted School',
+          description: 'Survive the night while avoiding the monster.',
+        },
+      },
+      {
+        universeId: '403',
+        nativePosition: 3,
+        sourceSortId: 'trending',
+        raw: {
+          name: 'Kart Racing',
+          description: 'Race other drivers, set lap times and reach the finish line.',
+        },
+      },
+    ];
+    const client = {
+      getSorts: vi.fn().mockResolvedValue(sorts),
+      getDetails: vi.fn().mockResolvedValue(new Map()),
+      getVotes: vi.fn().mockResolvedValue(new Map()),
+      getIcons: vi.fn().mockResolvedValue(new Map()),
+      getSortContent: vi.fn().mockResolvedValue(candidates),
+    } as unknown as RoTunnelClient;
+    const signals = encodeURIComponent(
+      JSON.stringify([
+        { id: 'affinity', enabled: true, weight: 100 },
+        { id: 'quality', enabled: false, weight: 0 },
+        { id: 'relevance', enabled: false, weight: 0 },
+        { id: 'freshness', enabled: false, weight: 0 },
+        { id: 'popularity', enabled: false, weight: 0 },
+        { id: 'diversity', enabled: false, weight: 0 },
+      ]),
+    );
+    const request = (offset: number) =>
+      handleGet(
+        client,
+        new URL(
+          `http://localhost/api/experiences?genre=All&persona=party-player&limit=1&offset=${offset}&signals=${signals}`,
+        ),
+      );
+
+    const [firstResponse, secondResponse, thirdResponse] = await Promise.all([
+      request(0),
+      request(1),
+      request(2),
+    ]);
+    const first = (await firstResponse.json()) as {
+      data: Array<{ id: string; genre: string }>;
+      rankedData: Array<{ position: number }>;
+      total: number;
+      hasMore: boolean;
+    };
+    const second = (await secondResponse.json()) as typeof first;
+    const third = (await thirdResponse.json()) as typeof first;
+
+    expect(first.total).toBe(3);
+    expect(first.data[0]?.genre).toBe('Co-op');
+    expect(second.data[0]?.genre).toBe('Racing');
+    expect(third.data[0]?.genre).toBe('Horror');
+    expect(first.rankedData[0]?.position).toBe(1);
+    expect(second.rankedData[0]?.position).toBe(2);
+    expect(third.rankedData[0]?.position).toBe(3);
+    expect(first.hasMore).toBe(true);
+    expect(second.hasMore).toBe(true);
+    expect(third.hasMore).toBe(false);
+  });
 });

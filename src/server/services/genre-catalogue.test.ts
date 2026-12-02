@@ -196,6 +196,42 @@ describe('genre catalogue', () => {
     expect(collector.diagnostics.searchQueries).toBe(9);
   });
 
+  it('returns the complete bounded pool for All so ranking can precede pagination', async () => {
+    const client = {
+      getSorts: vi
+        .fn()
+        .mockResolvedValue([{ id: 'trending', name: 'Top Trending', description: '' }]),
+      getDetails: vi.fn().mockResolvedValue(new Map()),
+      getSortContent: vi
+        .fn()
+        .mockResolvedValue([
+          candidate(
+            '21',
+            'Co-op Survival',
+            'Work together with friends, gather resources and craft shelter.',
+            'trending',
+          ),
+          candidate(
+            '22',
+            'Escape the Haunted School',
+            'Survive the night while avoiding the monster.',
+            'trending',
+          ),
+          candidate(
+            '23',
+            'Kart Racing',
+            'Race other drivers, set lap times and reach the finish line.',
+            'trending',
+          ),
+        ]),
+    } as unknown as RoTunnelClient;
+
+    const page = await genreCataloguePage(client, 'All', 2, 1);
+
+    expect(page.total).toBe(3);
+    expect(page.candidates.map(({ universeId }) => universeId).sort()).toEqual(['21', '22', '23']);
+  });
+
   it('continues when one native feed fails and enriches only the requested page', async () => {
     const client = {
       getSorts: vi.fn().mockResolvedValue([

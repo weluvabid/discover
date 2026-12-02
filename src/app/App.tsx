@@ -123,7 +123,7 @@ export default function App({ initialLocation = '/' }: AppProps) {
           onPersonaChange={selectPersona}
         />
         <main
-          className="mx-auto w-full max-w-screen-2xl space-y-8 px-4 py-6 md:px-6 lg:px-8"
+          className="mx-auto w-full max-w-screen-2xl space-y-8 px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:px-6 lg:px-8"
           id="main-content"
         >
           {page.error && (

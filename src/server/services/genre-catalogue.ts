@@ -307,22 +307,27 @@ export async function genreCataloguePage(
   const catalogue = await genreCatalogueFor(client, personaId);
   const candidates =
     genre === 'All'
-      ? [...EXPERIENCE_GENRES.flatMap((item) => catalogue.byGenre[item])]
+      ? EXPERIENCE_GENRES.flatMap((item) => catalogue.byGenre[item])
       : catalogue.byGenre[genre];
 
-  // Enrichment is intentionally performed only for the requested page, not the
-  // entire multi-feed catalogue. This bounds upstream metadata fan-out.
-  const page = candidates.slice(offset, offset + Math.min(limit, DISCOVERY_LIMITS.pageSize));
+  // All must be ranked as one catalogue before pagination. Returning its full,
+  // bounded candidate pool lets persona affinity and diversity compare games
+  // across genres instead of ranking an arbitrary genre-ordered page.
+  // Genre-specific requests retain page-scoped enrichment to bound fan-out.
+  const selected =
+    genre === 'All'
+      ? candidates
+      : candidates.slice(offset, offset + Math.min(limit, DISCOVERY_LIMITS.pageSize));
 
-  const pageDetails = new Map(
-    page.flatMap((candidate) => {
+  const selectedDetails = new Map(
+    selected.flatMap((candidate) => {
       const detail = catalogue.details.get(candidate.universeId);
 
       return detail ? [[candidate.universeId, detail] as const] : [];
     }),
   );
 
-  return { candidates: page, total: candidates.length, details: pageDetails };
+  return { candidates: selected, total: candidates.length, details: selectedDetails };
 }
 
 export function genreCatalogueCounts(
