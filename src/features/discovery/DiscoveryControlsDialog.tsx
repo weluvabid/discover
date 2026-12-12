@@ -82,7 +82,7 @@ export function DiscoveryControlsDialog({
         aria-labelledby="discovery-controls-title"
         aria-describedby="discovery-controls-description"
       >
-        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl">
+        <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-card text-card-foreground shadow-2xl">
           <header className="flex shrink-0 flex-col gap-3 border-b border-border p-4 md:p-5">
             <div className="grid grid-cols-3 items-center">
               <span

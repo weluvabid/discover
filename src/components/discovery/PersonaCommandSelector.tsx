@@ -131,7 +131,7 @@ export function PersonaCommandSelector({
         onOpenChange={handleOpenChange}
         title="Choose a play style"
         description="Search and select a persona to personalize discovery."
-        className="max-w-md"
+        className="w-[calc(100vw-2rem)] max-w-md"
       >
         <Command
           value={activeCommandValue}
