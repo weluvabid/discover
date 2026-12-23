@@ -4,9 +4,9 @@
 
 I started with a synchronous API because it was the simplest way to connect the catalog to the ranking engine. A discovery request loaded its candidate catalog from SQLite, ran the ranking pipeline, and returned the ranked experiences. That kept the execution path easy to follow and gave me a useful baseline before adding concurrency.
 
-The first API benchmarks showed a clear problem. With one request at a time, recommended discovery took roughly 25–27 ms. As concurrent requests increased, throughput stayed close to 38 requests per second while latency grew almost linearly. At 100 concurrent requests, the median response time was about 2.62 seconds. The event-loop delay also climbed sharply: a 38.07 ms mean, 126.48 ms p95, and a 2.4 second maximum.
+The first API benchmarks showed a clear problem. With one request at a time, recommended discovery took roughly 25–27 ms. As concurrent requests increased, throughput stayed close to 38 requests per second while latency grew almost linearly. At 100 concurrent requests, the median response time was about 2.62 seconds. Event-loop delay spiked to 38.07 ms mean, 126.48 ms p95, and 2.4 s max.
 
-The stage measurements helped explain the result. Catalog retrieval was consistently around 9 ms, while ranking took around 16 ms. Ranking was synchronous CPU work running on the same thread that handled HTTP requests. While that work was running, the event loop could not make progress on other requests.
+The stage measurements helped explain the result. Catalog retrieval was consistently around 9 ms, while ranking took around 16 ms. Ranking was synchronous CPU work running on the same thread that handled HTTP requests. The event loop stalls on other requests while that work runs.
 
 I moved the ranking computation into Node.js worker threads. The API still retrieves candidates from SQLite and validates the request on the main thread; it sends the catalog and ranking configuration to a worker, then returns the ranked result when the worker finishes. Keeping the database read on the main thread made this a focused experiment: I could measure the effect of moving CPU-heavy ranking without changing the storage architecture at the same time.
 
@@ -25,7 +25,7 @@ I ran the production API build against the same local SQLite catalog, which cont
 |                  50 |  37.3 req/s | 57.3 req/s | 74.2 req/s | 81.7 req/s |
 |                 100 |  37.6 req/s | 59.1 req/s | 77.1 req/s | 83.8 req/s |
 
-At 100 concurrent requests, the eight-worker run reached 83.8 requests per second, compared with 37.6 for the synchronous baseline. The four-worker run reached 77.1 requests per second. The improvement came from allowing ranking work for different requests to execute in parallel instead of serializing all ranking on the HTTP thread.
+At 100 concurrent requests, the eight-worker run reached 83.8 requests per second, compared with 37.6 for the synchronous baseline. The four-worker run reached 77.1 requests per second. Ranking work now runs in parallel across requests instead of serializing on the HTTP thread.
 
 ### Event-loop delay
 
@@ -65,13 +65,13 @@ Worker threads improved throughput, but they also increased memory use. The jump
 
 I set the API default to four ranking workers. In the 100-concurrent-request run, four workers delivered 77.1 requests per second, just over twice the synchronous baseline. Eight workers reached 83.8 requests per second, but used considerably more memory and showed longer average worker execution time. Four workers gave me a better balance between throughput and resource use for this project.
 
-SQLite catalog retrieval remains on the main thread. Its measured p50 stayed close to 9 ms across all four configurations, so these runs did not give me a reason to redesign database access. I am keeping the storage path simple rather than adding another concurrency layer without evidence that it would improve the application.
+SQLite catalog retrieval remained on the main thread; its measured p50 stayed close to 9 ms across all configurations.
 
 The worker pool has a bounded queue, reports capacity exhaustion as HTTP 503, rejects work assigned to a failed worker, replaces failed workers, and shuts down with the API process. `RANKING_WORKERS` can override the default, and setting it to `0` restores synchronous ranking for comparison. `RANKING_QUEUE_CAPACITY` controls the number of waiting ranking jobs.
 
 ## Historical benchmark reproduction
 
-This investigation measured the former SQLite-backed API and worker-pool implementation. The benchmark scripts and worker pool are now retained under `scripts/deprecated/` and `src/deprecated/`; the commands below document the original run configuration and are not current package scripts. They are included to preserve how the reported measurements were produced.
+This investigation measured the former SQLite-backed API and worker-pool implementation. The benchmark scripts and worker pool are now retained under `scripts/deprecated/` and `src/deprecated/`; the commands below document the original run configuration and are not current package scripts.
 
 ```bash
 # Synchronous baseline
@@ -87,9 +87,3 @@ BENCHMARK_SAMPLES=200 BENCHMARK_WARMUPS=30 BENCHMARK_CONCURRENCY=1,5,10,25,50,10
 ```
 
 The measurements above came from a local run using Node.js v22.22.0 on the development machine, against the 1,027-record eligible catalog. They describe that historical benchmark environment and workload; they do not describe the active RoTunnel API, which now runs ranking in-process.
-
-## What I took from the experiment
-
-The useful result was not simply a higher requests-per-second number. The benchmark showed me where the time was going, connected the event-loop delay to synchronous ranking, and gave me a way to compare the throughput gain with its memory cost. I changed the execution model where the measurements pointed, kept the database architecture intact, and stopped when the next increase in worker count offered a much smaller return.
-
-For Discover, that is enough performance work for this stage. I want the next engineering effort to improve the recommendation experience itself: the quality of the results, the usefulness of their explanations, and how quickly someone can find a game worth playing.

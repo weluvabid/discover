@@ -1,6 +1,6 @@
 # Discover ranking architecture
 
-The active request path ranks live RoTunnel candidates through the shared server-side API. The SQLite/catalog and synthetic-metric implementation is retained under `src/deprecated/` and is not part of active discovery. See [Live Roblox provider](live-roblox-provider.md) for candidate acquisition, normalization, caching and deployment.
+The active request path ranks live RoTunnel candidates through the shared server-side API. The SQLite/catalog and synthetic-metric implementation is retained under `src/deprecated/` and is not part of active discovery. See [Live Roblox provider](live-roblox-provider.md) for candidate acquisition, normalization, caching, and deployment.
 
 ## Pipeline
 
@@ -14,7 +14,7 @@ Discover uses one deterministic ranking engine with independent discovery contex
 6. Explanation construction.
 7. Section rendering.
 
-Eligibility is separate from ranking. A strong score cannot make an experience qualify for Trending, Hidden Gems, or Recently Launched if it does not satisfy that context's eligibility rule.
+Eligibility is separate from ranking. High scores can't override eligibility rules for Trending, Hidden Gems, or Recently Launched.
 
 ## Context eligibility
 
@@ -23,7 +23,7 @@ Eligibility is separate from ranking. A strong score cannot make an experience q
 | Featured          | When rating and vote evidence exists: rating >= 85 and at least 100 votes. For live RoTunnel candidates without that evidence, eligibility is inherited from the selected native Roblox feed. | Select strong candidates from the native featured-style feed, then rank them. |
 | Trending          | When weekly-change evidence exists: change > 0. Live candidates without that metric inherit eligibility from the selected native Roblox feed.                                                 | Preserve the native trending candidate pool, then personalize its order.      |
 | Recommended       | Every valid candidate in the retrieved pool.                                                                                                                                                  | Full personalized ranking.                                                    |
-| Hidden Gems       | Active-player count must be available and <= 10,000. If rating is available, it must be >= 88; unavailable rating does not add a rating exclusion.                                            | Prefer affinity, quality and relevance while down-weighting popularity.       |
+| Hidden Gems       | Active-player count must be available and <= 10,000. If rating is available, it must be >= 88; an unavailable rating does not add a rating exclusion.                                         | Prefer affinity, quality and relevance while down-weighting popularity.       |
 | Recently Launched | A valid publication timestamp from 0 through 30 days before the ranking clock.                                                                                                                | Preserve recency eligibility, then rank by relevance.                         |
 
 The 30-day window and numeric thresholds are explicit policy values, not learned model parameters. Live candidate pools use the latest available `freshnessReferenceAt` value as their default ranking clock; if no candidate supplies one, the engine uses the current time. Callers can inject a clock for deterministic evaluation.
@@ -36,7 +36,7 @@ The weighted score is:
 
 `weightedScore = sum(normalizedSignal * effectiveWeight)`
 
-The second-stage reranker uses genre similarity and Jaccard similarity over semantic metadata tags to apply a bounded ordering penalty. The normalized genre label is removed from each tag set before Jaccard is computed because genre is already scored independently; specific native metadata such as `FPS` remains eligible, while the broad Roblox `Town and City` category is excluded. This prevents a generated genre tag from counting the same evidence twice. Its strength is derived from the configured diversity signal's context-adjusted effective weight relative to the default configuration. Setting diversity to zero disables both the rarity contribution and the greedy reranking penalty; increasing the configured weight increases the penalty monotonically, up to the bounded maximum. Candidate-pool expansion uses the same maximum penalty budget, so a candidate capable of overtaking the retained cutoff is not discarded. The raw penalty and the applied score adjustment are exposed separately. If a score is already at zero, the score adjustment is floored at zero while the raw penalty still explains the ordering decision, so arithmetically:
+The second-stage reranker uses genre similarity and Jaccard similarity over semantic metadata tags to apply a bounded ordering penalty. The normalized genre label is removed from each tag set before Jaccard is computed because genre is already scored independently; specific native metadata such as `FPS` remains eligible, while the broad Roblox `Town and City` category is excluded. This prevents a generated genre tag from counting the same evidence twice. Its strength is derived from the configured diversity signal's context-adjusted effective weight relative to the default configuration. Setting diversity to zero disables both the rarity contribution and the greedy reranking penalty; increasing the configured weight increases the penalty monotonically, up to the bounded maximum. Candidate-pool expansion shares the max penalty budget so no candidate that could beat the cutoff gets dropped. The raw penalty and the applied score adjustment are exposed separately. If a score is already at zero, the score adjustment is floored at zero while the raw penalty still explains the ordering decision, so arithmetically:
 
 `finalScore = weightedScore + appliedDiversityAdjustment`
 
@@ -56,11 +56,11 @@ The browser calls our same-origin API; the server retrieves live Roblox candidat
 
 Live values include current players, vote-derived positive percentage, vote count, visits, favorites, creator metadata, artwork and timestamps when supplied. Roblox's public endpoints do not supply the old synthetic D1/D7/D30 retention, repeat-play, average-session, average-playtime or week-over-week growth values. The live adapter leaves these fields absent. The engine disables a signal for a candidate when the data required by that signal is unavailable, then renormalizes that candidate's remaining effective weights. Missing data is not represented as zero or synthetic telemetry. For live rating-only candidates, quality uses the one-sided 95% Wilson lower confidence bound when vote count is available, reducing the influence of ratings supported by very few votes; when vote count is unavailable, the raw rating remains available without an invented sample size. The application genre is a deterministic mapping into Discover's taxonomy, not a native Roblox genre taxonomy. Classification rules match complete terms/phrases to avoid substring collisions such as `car` inside `card`.
 
-The historical SQLite implementation and its synthetic metrics remain in `src/deprecated/server/api/legacy-app.ts` and the ingestion modules for reference. The six-signal interface, context eligibility and ranking strategies are shared with the active engine. Freshness is the greater of launch recency (180-day exponential decay) and update recency (60-day exponential decay scaled to 75%); Recently Launched eligibility still requires an actual publication timestamp inside the 30-day window.
+The six-signal interface, context eligibility, and ranking strategies are shared with the active engine. Freshness is the greater of launch recency (180-day exponential decay) and update recency (60-day exponential decay scaled to 75%); Recently Launched eligibility still requires an actual publication timestamp inside the 30-day window.
 
 ## Context ranking profiles
 
-Multipliers are applied to the user's normalized signal weights, then the resulting weights are normalized again:
+Multipliers are applied to the user's normalized signal weights; then the resulting weights are normalized again:
 
 | Signal             | Featured | Trending | Recommended | Hidden Gems | Recently Launched |
 | ------------------ | -------: | -------: | ----------: | ----------: | ----------------: |
@@ -71,8 +71,6 @@ Multipliers are applied to the user's normalized signal weights, then the result
 | Popularity         |     0.80 |     0.50 |        1.00 |        0.25 |              0.50 |
 | Diversity          |     0.80 |     0.70 |        1.00 |        1.10 |              1.00 |
 
-These are deterministic product heuristics.
-
 ## Benchmarking
 
 Run `pnpm benchmark:ranking` to measure all five contexts against three candidate sets:
@@ -81,7 +79,7 @@ Run `pnpm benchmark:ranking` to measure all five contexts against three candidat
 - A deterministic 100-candidate pool representing the active provider's candidate bound.
 - A deterministic 10,000-record synthetic stress pool.
 
-The script performs five warm-up runs and reports median/p95 over 35 measured runs. It measures the pure ranking engine only; it does not include upstream acquisition, enrichment, API serialization or browser rendering.
+The script performs five warm-up runs and reports median/p95 over 35 measured runs. Benchmarks only the pure ranking engine—excluding upstream acquisition, enrichment, API serialization, and browser rendering.
 
 A review-container run on Node.js v22.16.0 produced:
 
@@ -105,12 +103,12 @@ The historical worker investigation and benchmark trade-offs are documented in [
 
 ## Play-style matching
 
-The discovery API exposes the catalog's 12 play-style profiles through `GET /api/personas`. The Explore filter lets a visitor choose a profile such as Competitive climber, Social explorer or Creative builder. The selected profile is stored in the URL as `persona`, so a discovery view can be shared and refreshed without losing the selection.
+The discovery API exposes the catalog's 12 play-style profiles through `GET /api/personas`. The Explore filter lets a visitor choose a profile such as Competitive climber, Social explorer, or Creative builder. The selected profile is stored in the URL as `persona`, so a discovery view can be shared and refreshed without losing the selection.
 
-Discovery requests pass that profile to the catalog query. Each experience receives a deterministic genre-affinity score computed from the selected profile preferences and the experience genre. Exact preferred genres score highest, adjacent genres receive a middle score, and unrelated genres receive a lower score. A separate persona-relevance score measures whether persona-specific keywords appear in the title, description, subgenre or tags; each keyword contributes at most once, and description length alone cannot increase the score. Genre affinity feeds the affinity signal, while topical keyword alignment feeds relevance. With no persona selected, affinity and relevance are removed from effective weighting and the remaining enabled signals are renormalized; the engine does not invent a default persona score. Leaving the profile set to “All play styles” keeps discovery broad and does not attach a profile match score.
+Discovery requests pass that profile to the catalog query. Each experience receives a deterministic genre-affinity score computed from the selected profile preferences and the experience genre. Exact preferred genres score highest, adjacent genres receive a middle score, and unrelated genres receive a lower score. A separate persona-relevance score measures whether persona-specific keywords appear in the title, description, subgenre, or tags; each keyword contributes at most once, and description length alone cannot increase the score. Genre affinity feeds the affinity signal, while topical keyword alignment feeds relevance. With no persona selected, affinity and relevance are removed from effective weighting and the remaining enabled signals are renormalized; the engine does not invent a default persona score. Leaving the profile set to “All play styles” keeps discovery broad and does not attach a profile match score.
 
 ## Play-style evaluation
 
-The archived `scripts/deprecated/evaluate-personas.ts` evaluator historically evaluated the 12 seeded play styles against the local valid catalog and compares each profile's top results with an unpersonalized baseline. It records preferred-genre share and lift, average match score, top-result overlap, unique games across profiles, and eligibility counts for all five contexts. The evaluator writes a Markdown report for review and JSON output for further analysis. It opens SQLite read-only and accepts an injected evaluation clock through `PERSONA_EVALUATION_NOW`.
+The archived `scripts/deprecated/evaluate-personas.ts` evaluator historically evaluated the 12 seeded play styles against the local valid catalog and compared each profile's top results with an unpersonalized baseline. It records preferred-genre share and lift, average match score, top-result overlap, unique games across profiles, and eligibility counts for all five contexts. The evaluator writes a Markdown report for review and JSON output for further analysis. It opens SQLite read-only and accepts an injected evaluation clock through `PERSONA_EVALUATION_NOW`.
 
-The evaluation is a behavioral check of the current ranking heuristics. The profile match score is a deterministic genre-affinity input derived from declared genre preferences and genre relationships; the separate persona-relevance input is derived from keyword presence. Neither is learned from player events. A higher preferred-genre share demonstrates that the ranking follows its configured profile preferences, not that users will enjoy those results. Synthetic retention, repeat-play and session metrics remain synthetic ranking inputs and are not Roblox telemetry.
+The evaluation is a behavioral check of the current ranking heuristics. The profile match score is a deterministic genre-affinity input derived from declared genre preferences and genre relationships; the separate persona-relevance input is derived from keyword presence. Neither is learned from player events. A higher preferred-genre share demonstrates that the ranking follows its configured profile preferences, not that users will enjoy those results. Synthetic retention, repeat-play, and session metrics remain synthetic ranking inputs and are not Roblox telemetry.

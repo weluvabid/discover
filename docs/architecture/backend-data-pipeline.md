@@ -1,6 +1,6 @@
 # Discover legacy backend and catalog pipeline
 
-> This document describes the retained, deprecated SQLite/Turso ingestion system. It is not part of the active application request path. The old database-backed API returns HTTP 501 (`LEGACY_CATALOG_UNSUPPORTED`). The active server-side RoTunnel provider is documented in [Live Roblox discovery provider](live-roblox-provider.md).
+> This document describes the retained, deprecated SQLite/Turso ingestion system. It is not part of the active application request path. The old database-backed API returns HTTP 501 (`LEGACY_CATALOG_UNSUPPORTED`). The active server-side RoTunnel provider is documented in the [Live Roblox discovery provider](live-roblox-provider.md).
 
 ## Data flow
 
@@ -17,7 +17,7 @@ Pinned source CSV (9,734 game rows)
   -> existing discovery ranking engine
 ```
 
-The source is pinned to commit `fde27463363626e863e4b501c20ed0072f60e43e`. It contains 9,735 lines including the header (9,734 source records). Source metrics are observations fetched on 2024-11-05; they are not presented as current Roblox metrics. Roblox API enrichment refreshes metadata, active players, visits, favorites and artwork at ingestion time.
+The source is pinned to commit `fde27463363626e863e4b501c20ed0072f60e43e`. It contains 9,735 lines including the header (9,734 source records). Source metrics are observations fetched on 2024-11-05; they are not presented as current Roblox metrics. Roblox API enrichment refreshes metadata, active players, visits, favorites, and artwork at ingestion time.
 
 ## Local database
 
@@ -54,4 +54,4 @@ The following routes describe the retired SQLite-backed API, not the active live
 - `GET /api/personas`
 - `POST /api/discover/:context`
 
-The old `handleApiRequest` entry point now returns HTTP 501 (`LEGACY_CATALOG_UNSUPPORTED`). The active routes are implemented by `src/server/api/routes/get.ts` and `post.ts` behind `handleLiveRequest`; see [Live Roblox discovery provider](live-roblox-provider.md) for the current contract and data path.
+The old `handleApiRequest` entry point now returns HTTP 501 (`LEGACY_CATALOG_UNSUPPORTED`). Live routes live in `src/server/api/routes/get.ts` and `post.ts` behind `handleLiveRequest`—see [Live Roblox discovery provider](live-roblox-provider.md) for the contract and data path.

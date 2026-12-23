@@ -15,7 +15,7 @@ Astro static frontend
   -> existing API response shape
 ```
 
-The browser never calls RoTunnel. RoTunnel requests are server-side so upstream hosts, response validation, timeouts and error mapping stay behind the API boundary. No API key is currently required by the RoTunnel host-replacement convention; if that changes, credentials belong in server-only environment variables.
+The browser never calls RoTunnel. RoTunnel requests are server-side, so upstream hosts, response validation, timeouts and error mapping stay behind the API boundary. RoTunnel's host-replacement convention doesn't require an API key right now.
 
 ## Provider boundaries
 
@@ -30,9 +30,9 @@ The RoTunnel provider is split by responsibility under `src/server/providers/rot
 
 `src/server/api/rotunnel.ts` remains a small compatibility facade for existing imports; new server code should import from `src/server/providers/rotunnel/` directly. The provider does not import the ranking engine.
 
-`src/server/api/live-app.ts` is the shared HTTP boundary: CORS, method dispatch and normalized error handling. Route implementations live in `src/server/api/routes/get.ts` and `post.ts`. Candidate retrieval, enrichment caching and search-feed loading live in `src/server/services/discovery-data.ts`; experience enrichment/persona application live in `experience-enrichment.ts`; search ordering lives in `search-sorting.ts`; response serialization lives in `src/server/api/http/json-response.ts`.
+`src/server/api/live-app.ts` is the shared HTTP boundary: CORS, method dispatch, and normalized error handling. Route implementations live in `src/server/api/routes/get.ts` and `post.ts`. Candidate retrieval, enrichment caching, and search-feed loading live in `src/server/services/discovery-data.ts`; experience enrichment/persona application lives in `experience-enrichment.ts`; search ordering lives in `search-sorting.ts`; response serialization lives in `src/server/api/http/json-response.ts`.
 
-`src/server/live-index.ts` adapts the handler to the local Node HTTP server. The Vercel functions `api/[path].ts`, `api/discover/[context].ts`, and `api/experiences/[id].ts` call the same `handleLiveRequest` boundary, so route behavior is shared rather than reimplemented in deployment adapters.
+`src/server/live-index.ts` adapts the handler to the local Node HTTP server. The Vercel functions `api/[path].ts`, `api/discover/[context].ts`, and `api/experiences/[id].ts` call the same `handleLiveRequest` boundary.
 
 The provider keeps `Experience.source.sortId` and `Experience.source.nativePosition`. The ranking engine may reorder a result, but the original Roblox feed identity and ordinal remain available for side-by-side comparison.
 
@@ -53,17 +53,16 @@ The existing genre taxonomy is an application classification, not a Roblox-provi
 
 ## Discovery feeds and native-order comparison
 
-The provider discovers available Explore sorts at runtime, selects the closest native sort for each existing context, and stores the chosen sort ID and native position on each experience. The current context mapping is intentionally isolated in `selectSortForContext`. When a dedicated context sort is missing or renamed, the provider falls back to Top Trending (or the first available sort) rather than breaking the entire discovery page; the actual selected sort ID remains attached to every result so the fallback is explicit and native-order comparisons remain interpretable. Explore and Omni Search are undocumented response contracts. The adapter therefore handles known response envelopes defensively and the tests use captured-shape fixtures. Before release, run the smoke probes against the live RoTunnel hosts and update fixtures if Roblox changes its envelope. A successful build does not prove that an undocumented upstream endpoint is currently available.
+The provider discovers available Explore sorts at runtime, selects the closest native sort for each existing context, and stores the chosen sort ID and native position on each experience. When a dedicated context sort is missing or renamed, the provider falls back to Top Trending (or the first available sort) rather than breaking the entire discovery page; the actual selected sort ID remains attached to every result so the fallback is explicit and native-order comparisons remain interpretable. Explore and Omni Search are undocumented response contracts. The adapter therefore handles known response envelopes defensively, and the tests use captured-shape fixtures. Before release, run the smoke probes against the live RoTunnel hosts and update fixtures if Roblox changes its envelope.
 
 ## Failure handling and load control
 
 - Upstream requests have a five-second timeout, at most one bounded retry for 429/5xx or transport failures, and a process-wide transport limit of eight active requests with at most 64 queued requests. Excess queued work fails with 503 rather than growing without bound.
 - Metadata, vote and icon enrichment run concurrently and are best-effort; valid discovery candidates survive a partial enrichment failure.
-- Explore sort lists, candidate feeds, search results and individual detail/vote/icon lookups use bounded process-local LRU/TTL caches with request coalescing. Candidate, detail, vote and icon data use 24-hour TTLs; search acquisition uses 12 hours. Cache loss on cold starts is expected and does not affect correctness. Successful GET discovery, genre and search responses advertise browser and shared-cache lifetimes (one-hour browser max-age, 12/24-hour shared max-age, and 48-hour stale-while-revalidate). These shared-cache directives only take effect when the API origin is behind a compatible CDN; the Vercel static frontend does not cache a separate cross-origin API on its behalf.
+- Explore sort lists, candidate feeds, search results and individual detail/vote/icon lookups use bounded process-local LRU/TTL caches with request coalescing. Candidate, detail, vote and icon data use 24-hour TTLs; search acquisition uses 12 hours. Successful GET discovery, genre and search responses advertise browser and shared-cache lifetimes (one-hour browser max-age, 12/24-hour shared max-age, and 48-hour stale-while-revalidate). These shared-cache directives only take effect when the API origin is behind a compatible CDN; the Vercel static frontend does not cache a separate cross-origin API on its behalf.
 - Discovery candidate pools are capped at 100 before enrichment; metadata/vote/icon requests are batched in groups of 50. Genre browsing merges at most twelve native feeds, then enriches only the requested page.
 - Search follows at most three Omni Search pages per query. Search candidates receive a deterministic lexical query-relevance score (exact title, title prefix/substring, creator, metadata tokens, then a weak description fallback) and are passed through the shared ranking engine. Query relevance receives at least 60% of enabled search weight; the remaining weight is distributed across enabled user signals. Genre and search responses include ranked scores and explanations.
 - Upstream 429 becomes a 503 to the frontend; other upstream failures become 502 with a stable error code.
-- No SQLite/Turso access, worker threads, event collection or background ingestion occurs in the active request path.
 
 ## Runtime and deployment boundary
 
@@ -77,7 +76,7 @@ The repository contains an Astro static frontend and a server-side API:
 
 The frontend defaults to same-origin `/api` requests in production. Local development uses the API origin configured by the frontend environment helper, defaulting to `http://127.0.0.1:8787/api`. `CORS_ORIGIN` is only needed for additional cross-origin browser clients; same-origin production requests do not require CORS.
 
-The Vercel adapter is deliberately thin and delegates to `handleLiveRequest`. Keep provider code, Node built-ins and server-only dependencies out of the browser dependency graph; `pnpm check:boundaries` enforces the current import boundary.
+The Vercel adapter delegates to `handleLiveRequest`. Keep provider code, Node built-ins and server-only dependencies out of the browser dependency graph; `pnpm check:boundaries` enforces the current import boundary.
 
 ## Legacy catalog
 
